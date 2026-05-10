@@ -23,13 +23,26 @@ export default function Products() {
   const [stockQty, setStockQty] = useState('');
   const [stockReason, setStockReason] = useState('');
 
-  useEffect(() => { fetchProducts(); fetchSuppliers(); }, []);
+  useEffect(() => { 
+    fetchProducts(); 
+    fetchSuppliers(); 
+    
+    const channel = supabase.channel('products_channel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+        fetchProducts(false); // Fetch silently without showing loading spinner
+      })
+      .subscribe();
 
-  const fetchProducts = async () => {
-    setLoading(true);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchProducts = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     const { data } = await supabase.from('products').select('*, suppliers:primary_supplier_id(name)').order('created_at', { ascending: false });
     setProducts((data || []).map(p => ({ ...p, current_stock: Number(p.current_stock), min_stock_level: Number(p.min_stock_level), max_stock_level: Number(p.max_stock_level), unit_price: Number(p.unit_price) })));
-    setLoading(false);
+    if (showLoader) setLoading(false);
   };
 
   const fetchSuppliers = async () => {

@@ -15,10 +15,25 @@ export default function StockManagement() {
   const [form, setForm] = useState({ product_id: '', transaction_type: 'stock_in', quantity: '', supplier_id: '', invoice_number: '', reason: '', destination: '', notes: '' });
   const { profile, isAdmin } = useAuthStore();
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => { 
+    fetchAll(); 
+    
+    const channel = supabase.channel('stock_channel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_transactions' }, () => {
+        fetchAll(false);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+        fetchAll(false);
+      })
+      .subscribe();
 
-  const fetchAll = async () => {
-    setLoading(true);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchAll = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     const [txnRes, prodRes, supRes] = await Promise.all([
       supabase.from('stock_transactions').select('*, products(name, unit)').order('created_at', { ascending: false }),
       supabase.from('products').select('id, name, current_stock, unit').eq('status', 'active').order('name'),
@@ -27,7 +42,7 @@ export default function StockManagement() {
     setTransactions((txnRes.data || []).map(t => ({ ...t, quantity: Number(t.quantity), previous_stock: Number(t.previous_stock), new_stock: Number(t.new_stock) })));
     setProducts((prodRes.data || []).map(p => ({ ...p, current_stock: Number(p.current_stock) })));
     setSuppliers(supRes.data || []);
-    setLoading(false);
+    if (showLoader) setLoading(false);
   };
 
   const handleSubmit = async (e) => {

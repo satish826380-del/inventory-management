@@ -15,13 +15,25 @@ export default function Suppliers() {
   const [form, setForm] = useState(emptySupplier);
   const { isAdmin } = useAuthStore();
 
-  useEffect(() => { fetchSuppliers(); }, []);
+  useEffect(() => { 
+    fetchSuppliers(); 
+    
+    const channel = supabase.channel('suppliers_channel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers' }, () => {
+        fetchSuppliers(false);
+      })
+      .subscribe();
 
-  const fetchSuppliers = async () => {
-    setLoading(true);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchSuppliers = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     const { data } = await supabase.from('suppliers').select('*').eq('status', 'active').order('created_at', { ascending: false });
     setSuppliers(data || []);
-    setLoading(false);
+    if (showLoader) setLoading(false);
   };
 
   const openAdd = () => { setEditing(null); setForm(emptySupplier); setShowModal(true); };

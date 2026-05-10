@@ -21,10 +21,25 @@ export default function PurchaseOrders() {
   const [form, setForm] = useState({ supplier_id: '', expected_delivery_date: '', terms_conditions: '', notes: '' });
   const [items, setItems] = useState([{ product_id: '', quantity_ordered: 1, unit_price: 0, tax_percent: 18 }]);
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => { 
+    fetchAll(); 
+    
+    const channel = supabase.channel('po_channel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_orders' }, () => {
+        fetchAll(false);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_order_items' }, () => {
+        fetchAll(false);
+      })
+      .subscribe();
 
-  const fetchAll = async () => {
-    setLoading(true);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchAll = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     const [poRes, supRes, prodRes] = await Promise.all([
       supabase.from('purchase_orders').select('*, suppliers(name), purchase_order_items(*, products(name))').order('created_at', { ascending: false }),
       supabase.from('suppliers').select('id, name, contact_person, email, phone, payment_terms').eq('status', 'active'),
@@ -33,7 +48,7 @@ export default function PurchaseOrders() {
     setOrders(poRes.data || []);
     setSuppliers(supRes.data || []);
     setProducts((prodRes.data || []).map(p => ({ ...p, unit_price: Number(p.unit_price) })));
-    setLoading(false);
+    if (showLoader) setLoading(false);
   };
 
   const addItem = () => setItems([...items, { product_id: '', quantity_ordered: 1, unit_price: 0, tax_percent: 18 }]);
